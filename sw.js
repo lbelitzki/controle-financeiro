@@ -1,20 +1,30 @@
-// Service worker: rede primeiro (para receber melhorias na hora),
-// cache como reserva (para abrir sem internet).
-const CACHE = 'financas-v6';
-const ARQUIVOS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+// Guarda o app no aparelho para abrir na hora e sem internet.
+// A cada publicação, mude VERSAO: é o que faz os aparelhos oferecerem a atualização.
+const VERSAO = '2.0.0';
+const CACHE = 'financas2-' + VERSAO;
+const ARQUIVOS = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
+  ...['util', 'api', 'cofre', 'estado', 'fila', 'regras', 'resumo', 'novos', 'importar', 'veiculos', 'graficos', 'icones', 'ui', 'app'].map((n) => `js/${n}.js`),
+  ...['pecas_lancar', 'pecas_veiculos', 'lancar', 'inicio', 'extrato', 'faturas', 'compromissos', 'painel', 'veiculos', 'bancos', 'ajustes', 'entrada'].map((n) => `js/telas/${n}.js`)];
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+self.addEventListener('install', (e) => {
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' }))); // um arquivo que falhe cancela tudo: nunca fica versão pela metade
+    if ((await caches.keys()).some((k) => k.startsWith('financas-v'))) await self.skipWaiting(); // vindo da versão 1, troca direto
+  })());
 });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+self.addEventListener('activate', (e) => {
+  e.waitUntil((async () => {
+    await Promise.all((await caches.keys()).filter((k) => /^financas/.test(k) && k !== CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
-self.addEventListener('fetch', e => {
+self.addEventListener('message', (e) => { if (e.data === 'trocar') self.skipWaiting(); });
+self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // API do Google passa direto
-  e.respondWith(
-    fetch(e.request)
-      .then(r => { const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); return r; })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html')))
-  );
+  if (e.request.method !== 'GET' || url.origin !== location.origin || !url.href.startsWith(self.registration.scope)) return; // a planilha passa direto e nunca é guardada
+  e.respondWith((async () => {
+    const guardado = await caches.match(e.request.mode === 'navigate' ? 'index.html' : e.request, { cacheName: CACHE, ignoreSearch: true });
+    return guardado || fetch(e.request);
+  })());
 });

@@ -14,10 +14,11 @@ def desenhar(S, full_bleed=True):
     SS = 4  # supersampling
     N = S * SS
     out = bytearray(S * S * 4)
-    top, bot = (0x16, 0x9B, 0x77), (0x0B, 0x5E, 0x48)
-    # barras (x0, x1, y0) em fração do tamanho; base em 0.74
-    barras = [(0.22, 0.34, 0.52), (0.42, 0.54, 0.38), (0.62, 0.74, 0.26)]
-    base = 0.74
+    top, bot = (0x0D, 0x5B, 0x7D), (0x06, 0x20, 0x2E)  # azul-petróleo da 045nafoto
+    CLARO, CIANO, CHAO = [0xF2, 0xF7, 0xFA], [0x2D, 0xC6, 0xF0], [0x6F, 0x97, 0xAB]
+    # barras (x0, x1, y0, cor) em fração do tamanho, dentro do círculo que o Android recorta
+    barras = [(0.27, 0.38, 0.54, CLARO), (0.445, 0.555, 0.42, CLARO), (0.62, 0.73, 0.29, CIANO)]
+    base = 0.70
     r = 0.035
     for y in range(S):
         for x in range(S):
@@ -28,19 +29,16 @@ def desenhar(S, full_bleed=True):
                     fy = (y * SS + sy + .5) / N
                     t = fy
                     c = [top[i] * (1 - t) + bot[i] * t for i in range(3)]
-                    branco = False
-                    for (x0, x1, y0) in barras:
+                    for (x0, x1, y0, cor) in barras:
                         if x0 <= fx <= x1 and y0 <= fy <= base:
                             # cantos arredondados no topo
                             if fy < y0 + r and (fx < x0 + r or fx > x1 - r):
                                 cx = x0 + r if fx < x0 + r else x1 - r
                                 if (fx - cx) ** 2 + (fy - (y0 + r)) ** 2 > r * r:
                                     continue
-                            branco = True
-                    if 0.18 <= fx <= 0.78 and base + 0.04 <= fy <= base + 0.07:
-                        branco = True
-                    if branco:
-                        c = [255, 255, 255]
+                            c = cor
+                    if 0.23 <= fx <= 0.77 and base + 0.035 <= fy <= base + 0.062:
+                        c = CHAO
                     for i in range(3):
                         acc[i] += c[i]
             k = (y * S + x) * 4
